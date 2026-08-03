@@ -1,0 +1,40 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "MIT"
+
+[[mods]]
+modId = "autostarcatcher"
+version = "${file.jarVersion}"
+displayName = "AutoStarCatcher"
+logoFile = ""
+credits = "xianren"
+authors = "xianren"
+side = "CLIENT"
+description = '''
+Auto-hit sweet spots in the Star Catcher fishing minigame.
+Press V (configurable) to toggle auto-fishing on/off.
+'''
+
+[[dependencies.autostarcatcher]]
+    modId = "forge"
+    mandatory = true
+    versionRange = "[47,)"
+    ordering = "NONE"
+    side = "CLIENT"
+
+[[dependencies.autostarcatcher]]
+    modId = "minecraft"
+    mandatory = true
+    versionRange = "[1.20.1,1.21)"
+    ordering = "NONE"
+    side = "CLIENT"
+
+[[dependencies.autostarcatcher]]
+    modId = "starcatcher"
+    mandatory = true
+    versionRange = "[2.3,3.0)"
+    ordering = "AFTER"
+    side = "CLIENT"
+
+[[mixins]]
+    config = "mixins.autostarcatcher.json"

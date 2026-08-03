@@ -1,0 +1,12 @@
+{
+    "key.autostarcatcher.open_config": "打开AutoStarCatcher设置",
+    "category.autostarcatcher": "AutoStarCatcher",
+    "autostarcatcher.config.title": "AutoStarCatcher 设置",
+    "autostarcatcher.config.autofish.on": "自动钓鱼: 开启",
+    "autostarcatcher.config.autofish.off": "自动钓鱼: 关闭",
+    "autostarcatcher.config.treasure.on": "宝藏优先: 开启",
+    "autostarcatcher.config.treasure.off": "宝藏优先: 关闭",
+    "autostarcatcher.config.treasure_threshold": "宝藏阈值: %s%%",
+    "autostarcatcher.config.min_recast_delay": "最小重抛延迟: %s ticks",
+    "autostarcatcher.config.max_recast_delay": "最大重抛延迟: %s ticks"
+}
