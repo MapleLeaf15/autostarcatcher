@@ -6,6 +6,9 @@ import com.wdiscute.starcatcher.minigame.FishingMinigameScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.item.Items;
+import com.xianren.autostarcatcher.mixin.FishingHookAccessor;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -31,6 +34,9 @@ public class AutoFishHandler {
     /** Whether the minigame screen was open on the previous tick. */
     private static boolean wasMinigameOpen = false;
 
+    /** Cooldown ticks remaining for vanilla fishing. Separate from Star Catcher cooldown. */
+    private static int vanillaCooldown = 0;
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -38,6 +44,21 @@ public class AutoFishHandler {
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
+
+        InteractionHand rodHand = getRodHand(mc);
+        if (rodHand == null) return;
+
+        boolean isVanilla = mc.player.getItemInHand(rodHand).is(Items.FISHING_ROD);
+
+        if (isVanilla) {
+            onVanillaTick(mc, rodHand);
+        } else {
+            onStarCatcherTick(mc, rodHand);
+        }
+    }
+
+    /** Star Catcher auto-fishing logic (minigame sweet spots, treasure priority). */
+    private static void onStarCatcherTick(Minecraft mc, InteractionHand rodHand) {
         // Don't interfere when the player is in another GUI
         if (mc.screen != null && !(mc.screen instanceof FishingMinigameScreen)) return;
 
@@ -45,15 +66,14 @@ public class AutoFishHandler {
 
         // Detect when the minigame just closed (fish caught / cancelled)
         if (wasMinigameOpen && !minigameOpen) {
-            // Minigame closed — fish caught! Need to reel in the bobber first.
             needsReel = true;
-            cooldown = 5; // brief pause before reeling
+            cooldown = 5;
         }
         wasMinigameOpen = minigameOpen;
 
         // While minigame is open, the Mixin handles hitting sweet spots
         if (minigameOpen) {
-            needsReel = false; // in minigame, no reel needed yet
+            needsReel = false;
             return;
         }
 
@@ -63,19 +83,19 @@ public class AutoFishHandler {
             return;
         }
 
-        // If we just finished a minigame, reel in the bobber first (if it still exists)
+        // If we just finished a minigame, reel in the bobber first
         if (needsReel) {
             if (hasActiveBobber(mc)) {
-                reelIn(mc);               // right-click to retrieve bobber
+                useRod(mc, rodHand);
             }
             needsReel = false;
-            cooldown = randomRecastDelay();       // wait before recasting
+            cooldown = randomRecastDelay();
             return;
         }
 
         // If a bobber has a fish biting, reel in to trigger the minigame
         if (isAnyBobberBiting(mc)) {
-            reelIn(mc);
+            useRod(mc, rodHand);
             cooldown = 10;
             return;
         }
@@ -84,8 +104,51 @@ public class AutoFishHandler {
         if (hasActiveBobber(mc)) return;
 
         // Cast the rod
-        castRod(mc);
-        cooldown = 20; // 1 second cooldown after casting to avoid spam
+        useRod(mc, rodHand);
+        cooldown = 20;
+    }
+
+    /** Vanilla auto-fishing logic (bobber bite detection, no minigame). */
+    private static void onVanillaTick(Minecraft mc, InteractionHand hand) {
+        // Don't interfere when the player is in another GUI
+        if (mc.screen != null) return;
+
+        // Tick down the vanilla cooldown
+        if (vanillaCooldown > 0) {
+            vanillaCooldown--;
+            return;
+        }
+
+        FishingHook bobber = getVanillaBobber(mc);
+
+        if (bobber != null) {
+            // Check if a fish is actively biting via Mixin accessor
+            boolean isBiting = ((FishingHookAccessor) bobber).isBiting();
+            if (isBiting) {
+                useRod(mc, hand);
+                vanillaCooldown = randomRecastDelay();
+            }
+            // else: bobber is in water, waiting for bite — do nothing
+        } else {
+            // No bobber — cast the rod
+            useRod(mc, hand);
+            vanillaCooldown = 20;
+        }
+    }
+
+    /** Find the player's vanilla FishingHook entity, or null. */
+    private static FishingHook getVanillaBobber(Minecraft mc) {
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (entity instanceof FishingHook hook && hook.getPlayerOwner() == mc.player) {
+                return hook;
+            }
+        }
+        return null;
+    }
+
+    /** Right-click with the rod in the given hand (unified for cast and reel). */
+    private static void useRod(Minecraft mc, InteractionHand hand) {
+        mc.gameMode.useItem(mc.player, hand);
     }
 
     /** Check whether any bobber belonging to the player is in BITING state. */
@@ -111,20 +174,6 @@ public class AutoFishHandler {
         return false;
     }
 
-    /** Simulate a right-click to reel in the bobber after a catch. */
-    private static void reelIn(Minecraft mc) {
-        InteractionHand hand = getRodHand(mc);
-        if (hand == null) return;
-        mc.gameMode.useItem(mc.player, hand);
-    }
-
-    /** Simulate a right-click to cast the fishing rod. */
-    private static void castRod(Minecraft mc) {
-        InteractionHand hand = getRodHand(mc);
-        if (hand == null) return;
-        mc.gameMode.useItem(mc.player, hand);
-    }
-
     /**
      * Returns a random recast delay between the configured min and max (in ticks).
      */
@@ -136,12 +185,20 @@ public class AutoFishHandler {
         return min + (int) (Math.random() * (max - min + 1));
     }
 
-    /** Find which hand holds a Star Catcher rod, or null if neither. */
+    /** Find which hand holds a fishing rod (Star Catcher or vanilla), or null. */
     private static InteractionHand getRodHand(Minecraft mc) {
+        // Star Catcher rods (check first — preserves existing priority)
         if (mc.player.getItemInHand(InteractionHand.MAIN_HAND).is(SCTags.RODS)) {
             return InteractionHand.MAIN_HAND;
         }
         if (mc.player.getItemInHand(InteractionHand.OFF_HAND).is(SCTags.RODS)) {
+            return InteractionHand.OFF_HAND;
+        }
+        // Vanilla fishing rod
+        if (mc.player.getItemInHand(InteractionHand.MAIN_HAND).is(Items.FISHING_ROD)) {
+            return InteractionHand.MAIN_HAND;
+        }
+        if (mc.player.getItemInHand(InteractionHand.OFF_HAND).is(Items.FISHING_ROD)) {
             return InteractionHand.OFF_HAND;
         }
         return null;
