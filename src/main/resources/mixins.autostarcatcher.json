@@ -5,7 +5,8 @@
     "compatibilityLevel": "JAVA_17",
     "refmap": "mixins.autostarcatcher.refmap.json",
     "client": [
-        "MixinFishingMinigame"
+        "MixinFishingMinigame",
+        "FishingHookAccessor"
     ],
     "injectors": {
         "defaultRequire": 1
