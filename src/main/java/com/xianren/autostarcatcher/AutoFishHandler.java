@@ -37,6 +37,15 @@ public class AutoFishHandler {
     /** Cooldown ticks remaining for vanilla fishing. Separate from Star Catcher cooldown. */
     private static int vanillaCooldown = 0;
 
+    /**
+     * Ticks the vanilla bobber has been waiting without a bite.
+     * Used as a timeout to recast if the bobber is stuck on land.
+     */
+    private static int vanillaStuckTimer = 0;
+
+    /** Max ticks to wait for a vanilla bite before forcing a recast (600 ticks = 30 seconds). */
+    private static final int VANILLA_STUCK_TIMEOUT = 600;
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -116,6 +125,7 @@ public class AutoFishHandler {
         // Tick down the vanilla cooldown
         if (vanillaCooldown > 0) {
             vanillaCooldown--;
+            vanillaStuckTimer = 0;
             return;
         }
 
@@ -127,12 +137,18 @@ public class AutoFishHandler {
             if (isBiting) {
                 useRod(mc, hand);
                 vanillaCooldown = randomRecastDelay();
+                vanillaStuckTimer = 0;
+            } else if (vanillaStuckTimer++ >= VANILLA_STUCK_TIMEOUT) {
+                // Bobber stuck on land or abnormally long wait — recast
+                useRod(mc, hand);
+                vanillaCooldown = randomRecastDelay();
+                vanillaStuckTimer = 0;
             }
-            // else: bobber is in water, waiting for bite — do nothing
         } else {
             // No bobber — cast the rod
             useRod(mc, hand);
             vanillaCooldown = 20;
+            vanillaStuckTimer = 0;
         }
     }
 
